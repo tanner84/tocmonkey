@@ -1,4 +1,4 @@
-/* TOC Monkey audience-growth layer — one canonical Substack CTA */
+/* TOC Monkey audience-growth layer — one canonical subscription hub */
 #tm-audience-global-follow {
   z-index:99988;
   display:inline-flex;
@@ -89,3 +89,20 @@
   #tm-audience-global-follow span { display:none; }
   #tm-audience-global-follow b { font-size:9px; }
 }
+
+#tm-audience-global-follow { cursor:pointer; }
+#tm-subscribe-hub {
+  width:min(420px, calc(100vw - 32px)); box-sizing:border-box; max-height:calc(100dvh - 32px);
+  padding:20px; border:1px solid #8aa7bd; border-radius:6px; background:#101a22;
+  color:#eaf6ff; box-shadow:0 12px 50px #0009; font-family:'Courier New',monospace;
+}
+#tm-subscribe-hub::backdrop { background:rgba(0,0,0,.72); }
+.tm-subscribe-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.tm-subscribe-heading h2 { font-size:16px; letter-spacing:1px; color:#eaf6ff; margin:0; }
+.tm-subscribe-close { color:#eaf6ff; background:transparent; border:1px solid #5e747a; border-radius:4px; font-size:22px; cursor:pointer; width:36px; height:36px; }
+#tm-subscribe-hub p { color:#b9c7d1; font-size:12px; line-height:1.6; margin:12px 0; }
+.tm-subscribe-option { display:block; padding:13px; margin:8px 0; text-decoration:none; border:1px solid #5e747a; border-radius:4px; background:#172833; color:#eaf6ff; }
+.tm-subscribe-option strong { display:flex; justify-content:space-between; font-size:14px; letter-spacing:.8px; }
+.tm-subscribe-option small { display:block; font-size:11px; color:#b9c7d1; margin-top:5px; line-height:1.4; }
+.tm-subscribe-option:hover,.tm-subscribe-option:focus-visible,.tm-subscribe-close:focus-visible { border-color:#d8edf9; background:#263d4c; outline:2px solid #9fcaf0; outline-offset:2px; }
+#tm-subscribe-hub .tm-subscribe-note { margin-bottom:0; font-size:11px; }

@@ -63,20 +63,52 @@
     return false;
   }
 
+  function showSubscribeHub(trigger) {
+    let dialog = document.getElementById('tm-subscribe-hub');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'tm-subscribe-hub';
+      dialog.setAttribute('aria-labelledby', 'tm-subscribe-title');
+      dialog.innerHTML = `
+        <div class="tm-subscribe-heading">
+          <h2 id="tm-subscribe-title">FOLLOW / SUBSCRIBE</h2>
+          <button type="button" class="tm-subscribe-close" aria-label="Close subscribe menu">×</button>
+        </div>
+        <p>Choose how you want to follow TOC Monkey and Double Wide News.</p>
+        <a class="tm-subscribe-option tm-subscribe-substack" target="_blank" rel="noopener noreferrer"><strong>SUBSTACK <span>↗</span></strong><small>TOC Monkey newsletter &amp; monthly SITREP</small></a>
+        <a class="tm-subscribe-option" href="https://www.youtube.com/@DoubleWideNews" target="_blank" rel="noopener noreferrer"><strong>YOUTUBE <span>↗</span></strong><small>Double Wide News videos</small></a>
+        <a class="tm-subscribe-option" href="https://open.spotify.com/show/1SlTLaf0XPROm3YoGbF0Qo" target="_blank" rel="noopener noreferrer"><strong>SPOTIFY <span>↗</span></strong><small>Listen to Double Wide News</small></a>
+        <p class="tm-subscribe-note">Each link opens the platform directly. We do not collect your email in this menu.</p>`;
+      dialog.querySelector('.tm-subscribe-close').addEventListener('click', () => dialog.close());
+      dialog.addEventListener('click', event => {
+        if (event.target === dialog) {
+          const r = dialog.getBoundingClientRect();
+          if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+        }
+      });
+      dialog.addEventListener('close', () => {
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.focus();
+      });
+      document.body.appendChild(dialog);
+    }
+    dialog.querySelector('.tm-subscribe-substack').href = trackedHref('global-follow', currentCocom());
+    trigger.setAttribute('aria-expanded', 'true');
+    if (!dialog.open) dialog.showModal();
+  }
+
   function mountGlobalCta() {
     let link = document.getElementById('tm-audience-global-follow');
     if (!link) {
-      link = document.createElement('a');
+      link = document.createElement('button');
+      link.type = 'button';
       link.id = 'tm-audience-global-follow';
-      link.href = trackedHref('global-follow', currentCocom());
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.setAttribute('aria-label', 'Follow TOC Monkey on Substack or subscribe to the Monthly SITREP');
-      link.title = 'Follow TOC Monkey on Substack or subscribe to the TOC Monkey Monthly SITREP';
-      link.innerHTML = '<span>FOLLOW</span><b>/ SUBSCRIBE</b><i>↗</i>';
-      link.addEventListener('click', () => {
-        link.href = trackedHref('global-follow', currentCocom());
-      });
+      link.setAttribute('aria-label', 'Follow or subscribe');
+      link.setAttribute('aria-haspopup', 'dialog');
+      link.setAttribute('aria-expanded', 'false');
+      link.title = 'Follow on Substack, YouTube or Spotify';
+      link.innerHTML = '<span>FOLLOW</span><b>/ SUBSCRIBE</b><i>▾</i>';
+      link.addEventListener('click', () => showSubscribeHub(link));
     }
 
     placeGlobalCta(link);
