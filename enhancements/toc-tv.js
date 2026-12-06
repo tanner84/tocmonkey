@@ -58,6 +58,8 @@
 
     const selected=episodes.find(ep => ep.videoId === selectedId) || null;
     const selectedTitle=liveId ? liveTitle : (selected?.title || 'TOC MONKEY');
+    const doubleWideUrl=String(config?.doubleWideChannelUrl || '').trim();
+    const sourceLabel = ep => ep?.source === 'double-wide' ? 'DOUBLE WIDE NEWS' : 'TOC MONKEY // VETERAN TRASH TALK';
 
     const episodeOrdinal = id => {
       const index=episodes.findIndex(ep => ep.videoId === id);
@@ -76,7 +78,7 @@
         </div>
         <div class="tm-tv-meta">
           <div class="tm-tv-meta-top">
-            <span class="tm-tv-kicker">TOC MONKEY // VETERAN TRASH TALK</span>
+            <span class="tm-tv-kicker">${esc(sourceLabel(selected))}</span>
             <span class="tm-tv-count">${esc(episodeOrdinal(selectedId))}</span>
           </div>
           <div class="tm-tv-title">${esc(selectedTitle)}</div>
@@ -84,14 +86,15 @@
         <div class="tm-tv-controls">
           <label class="tm-tv-picker">
             <span>EPISODE</span>
-            <select class="tm-tv-select" aria-label="Select TOC Monkey episode">
+            <select class="tm-tv-select" aria-label="Select an episode from Double Wide News or Veteran Trash Talk">
               ${liveId ? `<option value="${esc(liveId)}">● LIVE — ${esc(liveTitle)}</option>` : ''}
-              ${episodes.map(ep => `<option value="${esc(ep.videoId)}"${ep.videoId===selectedId?' selected':''}>${esc(ep.title)}</option>`).join('')}
+              ${episodes.map(ep => `<option value="${esc(ep.videoId)}"${ep.videoId===selectedId?' selected':''}>${esc(ep.source === 'double-wide' ? 'DOUBLE WIDE NEWS — ' + ep.title : 'VTT — ' + ep.title)}</option>`).join('')}
             </select>
           </label>
           <div class="tm-tv-actions">
             <a class="tm-tv-watch" href="${esc(videoUrl(selectedId))}" target="_blank" rel="noopener noreferrer">OPEN ↗</a>
-            ${archiveUrl ? `<a class="tm-tv-archive" href="${esc(archiveUrl)}" target="_blank" rel="noopener noreferrer">ARCHIVE ↗</a>` : ''}
+            ${archiveUrl ? `<a class="tm-tv-archive" href="${esc(archiveUrl)}" target="_blank" rel="noopener noreferrer">VTT ↗</a>` : ''}
+            ${doubleWideUrl ? `<a class="tm-tv-archive" href="${esc(doubleWideUrl)}" target="_blank" rel="noopener noreferrer">DWN ↗</a>` : ''}
           </div>
         </div>
       </div>`;
@@ -100,6 +103,7 @@
 
     const frame=panel.querySelector('.tm-tv-frame');
     const title=panel.querySelector('.tm-tv-title');
+    const kicker=panel.querySelector('.tm-tv-kicker');
     const count=panel.querySelector('.tm-tv-count');
     const watch=panel.querySelector('.tm-tv-watch');
     const select=panel.querySelector('.tm-tv-select');
@@ -115,6 +119,7 @@
         frame.title=nextTitle;
       }
       if (title) title.textContent=nextTitle;
+      if (kicker) kicker.textContent=sourceLabel(next);
       if (count) count.textContent=episodeOrdinal(nextId);
       if (watch) watch.href=videoUrl(nextId);
       if (status) {
