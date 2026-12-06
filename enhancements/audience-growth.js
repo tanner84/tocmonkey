@@ -78,6 +78,7 @@
         <a class="tm-subscribe-option tm-subscribe-substack" target="_blank" rel="noopener noreferrer"><strong>SUBSTACK <span>↗</span></strong><small>TOC Monkey newsletter &amp; monthly SITREP</small></a>
         <a class="tm-subscribe-option" href="https://www.youtube.com/@DoubleWideNews" target="_blank" rel="noopener noreferrer"><strong>YOUTUBE <span>↗</span></strong><small>Double Wide News videos</small></a>
         <a class="tm-subscribe-option" href="https://open.spotify.com/show/1SlTLaf0XPROm3YoGbF0Qo" target="_blank" rel="noopener noreferrer"><strong>SPOTIFY <span>↗</span></strong><small>Listen to Double Wide News</small></a>
+        <a class="tm-subscribe-option" href="https://www.facebook.com/1045244725339377" target="_blank" rel="noopener noreferrer"><strong>FACEBOOK <span>↗</span></strong><small>TOCMonkey page and Double Wide News reels</small></a>
         <p class="tm-subscribe-note">Each link opens the platform directly. We do not collect your email in this menu.</p>`;
       dialog.querySelector('.tm-subscribe-close').addEventListener('click', () => dialog.close());
       dialog.addEventListener('click', event => {
@@ -106,7 +107,7 @@
       link.setAttribute('aria-label', 'Follow or subscribe');
       link.setAttribute('aria-haspopup', 'dialog');
       link.setAttribute('aria-expanded', 'false');
-      link.title = 'Follow on Substack, YouTube or Spotify';
+      link.title = 'Follow on Substack, YouTube, Spotify or Facebook';
       link.innerHTML = '<span>FOLLOW</span><b>/ SUBSCRIBE</b><i>▾</i>';
       link.addEventListener('click', () => showSubscribeHub(link));
     }
