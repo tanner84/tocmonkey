@@ -1,5 +1,6 @@
 const { getStore } = require('@netlify/blobs');
 const { generateText, DEFAULT_MODEL } = require('./_openai');
+const { providerFailure } = require('./_report-quality');
 
 const COMMANDS = {
   EUCOM: 'U.S. European Command',
@@ -102,7 +103,7 @@ async function generateCocom(cocomId, { siteUrl, force = false, source = 'schedu
   if (!cocomId) throw new Error('Invalid COCOM');
   const existing = await readCached(cocomId).catch(() => null);
   const freshness = ageState(existing?.ts);
-  if (!force && freshness.state === 'CURRENT') {
+  if (!force && freshness.state === 'CURRENT' && existing?.mode === 'AI' && existing?.text?.trim()) {
     return { skipped:true, reason:'current', report:existing };
   }
 
@@ -147,6 +148,8 @@ async function generateCocom(cocomId, { siteUrl, force = false, source = 'schedu
       await writeCached(cocomId, report);
       return { skipped:false, report };
     } catch (error) {
+      const failureCode = providerFailure(error);
+      console.warn('[sitrep-generation]', cocomId, failureCode);
       const fallback = {
         ...base,
         text:sourceOnlyText(cocomId, items, now.toISOString()),
@@ -154,7 +157,7 @@ async function generateCocom(cocomId, { siteUrl, force = false, source = 'schedu
         mode:'SOURCE_ONLY',
         provider:'openai',
         model:process.env.OPENAI_SITREP_MODEL || DEFAULT_MODEL,
-        generationError:String(error.message || error).slice(0,240),
+        generationError:failureCode,
       };
       await writeCached(cocomId, fallback);
       return { skipped:false, report:fallback, degraded:true };
@@ -173,7 +176,7 @@ async function generateCocom(cocomId, { siteUrl, force = false, source = 'schedu
     mode:'SOURCE_ONLY',
     provider:'openai',
     model:process.env.OPENAI_SITREP_MODEL || DEFAULT_MODEL,
-    generationError:rssError || 'No source items available',
+    generationError:rssError ? 'rss_unavailable' : 'no_source_items',
   };
   await writeCached(cocomId, fallback);
   return { skipped:false, report:fallback, degraded:true };

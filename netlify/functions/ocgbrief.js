@@ -1,5 +1,6 @@
 // OCG Brief — scheduled organized-crime update via OpenAI web search.
 const { getStore } = require('@netlify/blobs');
+const { checkedText } = require('./_report-quality');
 const { generateText } = require('./_openai');
 
 const OCG_COCOM = {
@@ -40,8 +41,9 @@ exports.handler=async function(){
   let draft,sources;
   try{({draft,sources}=await fetchOCGSigacts(info,timestamp));}catch(e){return{statusCode:500,body:`OpenAI research failed: ${e.message}`};}
   if(!draft||draft==='SKIP')return{statusCode:200,body:`Skipped ${label(info.cocom)} — no relevant OCG activity`};
-  let finalText=draft;
-  try{const verified=await verifyPost(sources,draft,info);if(verified==='SKIP')return{statusCode:200,body:`Skipped ${label(info.cocom)} — failed verification`};if(verified)finalText=verified;}catch(e){console.error('Verification failed — using draft:',e.message);}
+  const verification=await checkedText(()=>verifyPost(sources,draft,info));
+  if(verification.response)return verification.response;
+  const finalText=verification.text;
   try{const fb=await postToFacebook(finalText),postId=fb.id||fb.post_id||'unknown';try{await getStore('sitrep-dedup').set(dateKey,postId);}catch(e){console.warn('Dedup write failed:',e.message);}return{statusCode:200,body:JSON.stringify({ok:true,cocom:label(info.cocom),fb_post_id:postId,provider:'openai'})};}
   catch(e){return{statusCode:500,body:JSON.stringify({ok:false,cocom:label(info.cocom),error:e.message,brief:finalText,provider:'openai'})};}
 };
