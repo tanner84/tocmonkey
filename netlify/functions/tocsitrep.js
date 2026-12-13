@@ -1,5 +1,6 @@
 // TOC SITREP — daily transnational organized-crime briefing via OpenAI.
 const { getStore } = require('@netlify/blobs');
+const { checkedText } = require('./_report-quality');
 const { generateText } = require('./_openai');
 
 const COCOM_OCG = {
@@ -41,8 +42,9 @@ exports.handler=async function(){
   try{draft=(await generateText({prompt,model:process.env.OPENAI_SOCIAL_MODEL||'gpt-5.6-luna',maxOutputTokens:1050,reasoningEffort:'low',retries:2})).text.trim();}
   catch(e){return{statusCode:500,body:`OpenAI generation failed: ${e.message}`};}
   if(!draft)return{statusCode:500,body:'No content from OpenAI'};
-  let finalText=draft;
-  try{finalText=(await verifyPost(rawSource,draft))||draft;}catch(e){console.error('OpenAI verification failed — using draft:',e.message);}
+  const verification=await checkedText(()=>verifyPost(rawSource,draft));
+  if(verification.response)return verification.response;
+  const finalText=verification.text;
 
   try{const fb=await postToFacebook(finalText);const postId=fb.id||fb.post_id||'unknown';try{await getStore('sitrep-dedup').set(dateKey,postId);}catch(e){console.warn('Dedup write failed:',e.message);}return{statusCode:200,body:JSON.stringify({ok:true,fb_post_id:postId,brief:finalText,provider:'openai'})};}
   catch(e){return{statusCode:500,body:JSON.stringify({ok:false,error:e.message,brief:finalText,provider:'openai'})};}

@@ -1,6 +1,7 @@
 // SIGACT Brief — scheduled every 4 hours, one COCOM per run.
 // OpenAI-backed generation + verification; Facebook publishing unchanged.
 const { getStore } = require('@netlify/blobs');
+const { checkedText, datedSources, evidencePacket, VERIFIER_CONTRACT, verifiedReport, hold } = require('./_report-quality');
 const { generateText } = require('./_openai');
 
 const COCOM_ROTATION = [
@@ -35,7 +36,7 @@ async function postToFacebook(message) {
 }
 
 async function verifyPost(rawSource, generatedPost, cocom, focus, exclude) {
-  const prompt = `You are a fact-checking editor for a public military OSINT dashboard.\nReview the following SIGACT post for ${publicCocom(cocom)} and apply these rules strictly.\n\nAOR FOCUS: ${focus}\nGEOGRAPHIC RULE: ${exclude}\n\n1. Remove any bullet outside the AOR.\n2. Every remaining bullet must be traceable to a headline/snippet in SOURCE MATERIAL.\n3. Remove casualty numbers, unit/ship/commander names, locations, causal claims, intent, outcomes, or next steps not explicitly supported by SOURCE MATERIAL.\n4. If fewer than 2 bullets remain, return exactly SKIP.\n5. Return only the corrected post.\n\nSOURCE MATERIAL:\n${rawSource}\n\nPOST TO VERIFY:\n${generatedPost}`;
+  const prompt = `You are a fact-checking editor for a public military OSINT dashboard.\nReview the following SIGACT post for ${publicCocom(cocom)} and apply these rules strictly.\n\nAOR FOCUS: ${focus}\nGEOGRAPHIC RULE: ${exclude}\n\n1. Remove any bullet outside the AOR.\n2. Every remaining bullet must be traceable to a headline/snippet in SOURCE MATERIAL.\n3. Remove casualty numbers, unit/ship/commander names, locations, causal claims, intent, outcomes, or next steps not explicitly supported by SOURCE MATERIAL.\n4. If fewer than 2 bullets remain, return exactly SKIP.\n5. ${VERIFIER_CONTRACT}\n\nSOURCE MATERIAL:\n${rawSource}\n\nPOST TO VERIFY:\n${generatedPost}`;
   const result = await generateText({
     prompt,
     model:process.env.OPENAI_VERIFY_MODEL || 'gpt-5.6-terra',
@@ -47,10 +48,11 @@ async function verifyPost(rawSource, generatedPost, cocom, focus, exclude) {
 }
 
 exports.handler = async function() {
-  const { cocom, full, focus, exclude } = getCocomForHour(new Date().getUTCHours());
+  const now = new Date();
+  const { cocom, full, focus, exclude } = getCocomForHour(now.getUTCHours());
   const label = publicCocom(cocom);
-  const timestamp = new Date().toISOString().replace('T',' ').slice(0,16);
-  const dateKey = `sigact-${cocom}-${new Date().toISOString().slice(0,10)}`;
+  const timestamp = now.toISOString().replace('T',' ').slice(0,16);
+  const dateKey = `sigact-${cocom}-${now.toISOString().slice(0,10)}`;
   const siteUrl = (process.env.URL || 'https://tocmonkey.com').replace(/\/$/, '');
 
   try {
@@ -62,9 +64,9 @@ exports.handler = async function() {
   try { items = await fetchRSSItems(cocom, siteUrl); }
   catch(e) { return { statusCode:500, body:`RSS fetch failed: ${e.message}` }; }
 
-  const top = items.slice(0,20);
-  if (!top.length) return { statusCode:200, body:'No RSS items — skipping post' };
-  const itemsText = top.map((it,i) => `${i+1}. [${it.source || 'SOURCE'}] ${it.title}${it.desc ? ' — ' + it.desc.slice(0,120) : ''}`).join('\n');
+  const top = datedSources(items, cocom, now.getTime());
+  if (top.length < 2) return hold('insufficient_dated_sources');
+  const itemsText = evidencePacket(top);
 
   const prompt = `You are a military OSINT analyst writing a public SIGACT update for a geopolitical awareness page.\n\nAOR: ${full} (${label})\nFOCUS TOPICS: ${focus}\nSTRICT GEOGRAPHIC RULE: ${exclude}\n\nRAW RSS HEADLINES/SNIPPETS:\n${itemsText}\n\nWrite exactly:\n\n🔴 SIGACT UPDATE | ${label} | ${timestamp} UTC\n\n- [location] — [one factual, terse sentence]\n(3-6 items max)\n\n⚠️ DISCLAIMER: All reporting is derived from open-source media. Not verified by primary sources. For situational awareness only.\n\n#OSINT #${label} #TOCMonkey\n\nRules: only include in-AOR items; no speculation/editorial/invented context; use only source-stated details; return exactly SKIP if there is truly nothing relevant. Output only the post.`;
 
@@ -85,14 +87,12 @@ exports.handler = async function() {
 
   if (!draftText || draftText === 'SKIP') return { statusCode:200, body:`Skipped ${label} — insufficient relevant items` };
 
-  let finalText = draftText;
-  try {
-    const verified = await verifyPost(itemsText, draftText, cocom, focus, exclude);
-    if (verified === 'SKIP') return { statusCode:200, body:`Skipped ${label} — failed verification` };
-    if (verified) finalText = verified;
-  } catch (error) {
-    console.error('OpenAI verification failed — using draft:', error.message);
-  }
+  const verification = await checkedText(() => verifyPost(itemsText, draftText, cocom, focus, exclude));
+  if (verification.response) return verification.response;
+  const finalText = verifiedReport(verification.text, top, {min:2,max:6,digest:false,
+    header:`🔴 SIGACT UPDATE | ${label} | ${timestamp} UTC`,
+    footer:`⚠️ Open-source reporting. Attributed claims are not independently confirmed. | tocmonkey.com\n\n#OSINT #${label} #TOCMonkey`});
+  if (!finalText) return hold('invalid_or_insufficient_citations');
 
   try {
     const fbResult = await postToFacebook(finalText);
