@@ -1,5 +1,12 @@
 (() => {
   const CONFIG_URL = '/enhancements/toc-tv.json';
+  const ROTATION_MS = 15000;
+  const isVideoId = id => typeof id === 'string' && /^[\w-]{11}$/.test(id);
+  const showLabel = ep => ({
+    'double-wide': 'DOUBLE WIDE NEWS',
+    'can-we-talk': 'CAN WE TALK?'
+  }[ep?.source] || 'VTT');
+  const thumbnailUrl = id => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
 
   const esc = value => String(value ?? '').replace(/[&<>\"']/g, c => ({
     '&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'
@@ -9,8 +16,8 @@
     return `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
   }
 
-  function embedUrl(id) {
-    return `https://www.youtube.com/embed/${encodeURIComponent(id)}?rel=0&modestbranding=1`;
+  function embedUrl(id, play = false) {
+    return `https://www.youtube.com/embed/${encodeURIComponent(id)}?rel=0&modestbranding=1${play ? '&autoplay=1' : ''}`;
   }
 
   function preserveLegacyTargets(panel) {
@@ -49,17 +56,25 @@
   }
 
   function mount(panel, config) {
-    const episodes=Array.isArray(config?.episodes) ? config.episodes.filter(x => x?.videoId) : [];
-    const liveId=String(config?.live?.videoId || '').trim();
-    const liveTitle=String(config?.live?.title || 'TOC MONKEY LIVE');
-    const archiveUrl=String(config?.channelSearchUrl || '').trim();
-    let selectedId=liveId || String(config?.defaultVideoId || episodes[0]?.videoId || '').trim();
+    const seen = new Set();
+    const episodes = (Array.isArray(config?.episodes) ? config.episodes : []).filter(ep => {
+      if (!isVideoId(ep?.videoId) || seen.has(ep.videoId)) return false;
+      seen.add(ep.videoId);
+      return true;
+    });
+    const liveId = isVideoId(config?.live?.videoId) ? config.live.videoId : '';
+    const liveTitle = String(config?.live?.title || 'TOC MONKEY LIVE');
+    const archiveUrl = String(config?.channelSearchUrl || '').trim();
+    let selectedId = liveId || (seen.has(config?.defaultVideoId) ? config.defaultVideoId : episodes[0]?.videoId);
     if (!selectedId) return renderFailure(panel, archiveUrl);
 
-    const selected=episodes.find(ep => ep.videoId === selectedId) || null;
-    const selectedTitle=liveId ? liveTitle : (selected?.title || 'TOC MONKEY');
-    const doubleWideUrl=String(config?.doubleWideChannelUrl || '').trim();
-    const sourceLabel = ep => ep?.source === 'double-wide' ? 'DOUBLE WIDE NEWS' : 'TOC MONKEY // VETERAN TRASH TALK';
+    const selected = episodes.find(ep => ep.videoId === selectedId);
+    const selectedTitle = liveId ? liveTitle : (selected?.title || 'TOC MONKEY');
+    const doubleWideUrl = String(config?.doubleWideChannelUrl || '').trim();
+    const sourceLabel = ep => ep ? (showLabel(ep) === 'VTT' ? 'TOC MONKEY // VETERAN TRASH TALK' : showLabel(ep)) : 'TOC MONKEY';
+    const canRotate = !liveId && episodes.length > 1;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let rotating = canRotate && !reducedMotion.matches;
 
     const episodeOrdinal = id => {
       const index=episodes.findIndex(ep => ep.videoId === id);
@@ -74,11 +89,12 @@
       </div>
       <div class="tm-tv-shell">
         <div class="tm-tv-frame-wrap">
-          <iframe class="tm-tv-frame" title="${esc(selectedTitle)}" src="${esc(embedUrl(selectedId))}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+
         </div>
         <div class="tm-tv-meta">
           <div class="tm-tv-meta-top">
             <span class="tm-tv-kicker">${esc(sourceLabel(selected))}</span>
+            ${canRotate ? '<button type="button" class="tm-tv-rotation"></button>' : ''}
             <span class="tm-tv-count">${esc(episodeOrdinal(selectedId))}</span>
           </div>
           <div class="tm-tv-title">${esc(selectedTitle)}</div>
@@ -86,9 +102,9 @@
         <div class="tm-tv-controls">
           <label class="tm-tv-picker">
             <span>EPISODE</span>
-            <select class="tm-tv-select" aria-label="Select an episode from Double Wide News or Veteran Trash Talk">
+            <select class="tm-tv-select" aria-label="Select a TOC TV episode">
               ${liveId ? `<option value="${esc(liveId)}">● LIVE — ${esc(liveTitle)}</option>` : ''}
-              ${episodes.map(ep => `<option value="${esc(ep.videoId)}"${ep.videoId===selectedId?' selected':''}>${esc(ep.source === 'double-wide' ? 'DOUBLE WIDE NEWS — ' + ep.title : 'VTT — ' + ep.title)}</option>`).join('')}
+              ${episodes.filter(ep => ep.videoId !== liveId).map(ep => `<option value="${esc(ep.videoId)}"${ep.videoId===selectedId?' selected':''}>${esc(showLabel(ep) + ' — ' + ep.title)}</option>`).join('')}
             </select>
           </label>
           <div class="tm-tv-actions">
@@ -101,32 +117,98 @@
 
     preserveLegacyTargets(panel);
 
-    const frame=panel.querySelector('.tm-tv-frame');
-    const title=panel.querySelector('.tm-tv-title');
-    const kicker=panel.querySelector('.tm-tv-kicker');
-    const count=panel.querySelector('.tm-tv-count');
-    const watch=panel.querySelector('.tm-tv-watch');
-    const select=panel.querySelector('.tm-tv-select');
-    const status=panel.querySelector('.tm-tv-status');
+    const wrap = panel.querySelector('.tm-tv-frame-wrap');
+    const title = panel.querySelector('.tm-tv-title');
+    const kicker = panel.querySelector('.tm-tv-kicker');
+    const count = panel.querySelector('.tm-tv-count');
+    const watch = panel.querySelector('.tm-tv-watch');
+    const select = panel.querySelector('.tm-tv-select');
+    const status = panel.querySelector('.tm-tv-status');
+    const rotation = panel.querySelector('.tm-tv-rotation');
 
-    select?.addEventListener('change', () => {
-      const nextId=select.value;
-      const next=episodes.find(ep => ep.videoId === nextId);
-      const isLive=Boolean(liveId && nextId === liveId);
-      const nextTitle=isLive ? liveTitle : (next?.title || 'TOC MONKEY');
-      if (frame) {
-        frame.src=embedUrl(nextId);
-        frame.title=nextTitle;
+    function openPlayer(id, name, play) {
+      setRotation(false);
+      const frame = document.createElement('iframe');
+      frame.className = 'tm-tv-frame';
+      frame.title = name;
+      frame.src = embedUrl(id, play);
+      frame.loading = 'lazy';
+      frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.allowFullscreen = true;
+      wrap.replaceChildren(frame);
+      if (rotation) rotation.disabled = true;
+      if (play) frame.focus();
+    }
+
+    function render(id) {
+      selectedId = id;
+      const episode = episodes.find(ep => ep.videoId === id);
+      const isLive = Boolean(liveId && id === liveId);
+      const name = isLive ? liveTitle : (episode?.title || 'TOC MONKEY');
+      title.textContent = name;
+      kicker.textContent = sourceLabel(episode);
+      count.textContent = episodeOrdinal(id);
+      watch.href = videoUrl(id);
+      select.value = id;
+      status.textContent = isLive ? '● LIVE' : 'REPLAY';
+      status.classList.toggle('is-live', isLive);
+      if (isLive) return openPlayer(id, name, false);
+
+      // The idle carousel never loads a player. Once a visitor presses play,
+      // rotation is disabled until they explicitly restart it.
+      const button = document.createElement('button');
+      const image = document.createElement('img');
+      const icon = document.createElement('span');
+      button.className = 'tm-tv-play';
+      button.type = 'button';
+      button.setAttribute('aria-label', 'Play ' + name);
+      image.alt = '';
+      image.src = thumbnailUrl(id);
+      image.addEventListener('error', () => { image.hidden = true; }, {once:true});
+      icon.textContent = '▶';
+      icon.setAttribute('aria-hidden', 'true');
+      button.append(image, icon);
+      button.addEventListener('click', () => openPlayer(id, name, true));
+      wrap.replaceChildren(button);
+      if (rotation) rotation.disabled = false;
+    }
+
+    let timer;
+    function schedule() {
+      clearTimeout(timer);
+      if (!rotating || document.hidden || !panel.getClientRects().length) return;
+      timer = setTimeout(() => {
+        if (!document.hidden && panel.getClientRects().length &&
+            !wrap.matches(':hover') &&
+            (!panel.contains(document.activeElement) || document.activeElement === rotation)) {
+          const index = episodes.findIndex(ep => ep.videoId === selectedId);
+          render(episodes[(index + 1) % episodes.length].videoId);
+        }
+        schedule();
+      }, ROTATION_MS);
+    }
+
+    function setRotation(enabled) {
+      rotating = canRotate && enabled;
+      if (rotation) {
+        rotation.textContent = rotating ? 'PAUSE' : 'ROTATE';
+        rotation.setAttribute('aria-label', rotating ? 'Pause episode rotation' : 'Start episode rotation');
       }
-      if (title) title.textContent=nextTitle;
-      if (kicker) kicker.textContent=sourceLabel(next);
-      if (count) count.textContent=episodeOrdinal(nextId);
-      if (watch) watch.href=videoUrl(nextId);
-      if (status) {
-        status.textContent=isLive ? '● LIVE' : 'REPLAY';
-        status.classList.toggle('is-live', isLive);
-      }
+      schedule();
+    }
+
+    select.addEventListener('change', () => {
+      setRotation(false);
+      render(select.value);
     });
+    rotation?.addEventListener('click', () => setRotation(!rotating));
+    document.addEventListener('visibilitychange', schedule);
+    // Switching to TOC TV on mobile reveals the initially hidden panel.
+    if ('ResizeObserver' in window) new ResizeObserver(schedule).observe(panel);
+    reducedMotion.addEventListener?.('change', event => { if (event.matches) setRotation(false); });
+    render(selectedId);
+    setRotation(rotating);
   }
 
   async function boot() {
