@@ -4,8 +4,13 @@
     "videoId": "",
     "title": "TOC MONKEY LIVE"
   },
-  "defaultVideoId": "TemeFYjH5-I",
+  "defaultVideoId": "0rR2jhOTM_4",
   "episodes": [
+    {
+      "videoId": "0rR2jhOTM_4",
+      "title": "Double Wide News | December 14, 2026",
+      "source": "double-wide"
+    },
     {
       "videoId": "TemeFYjH5-I",
       "title": "Double Wide News | December 11, 2026",
